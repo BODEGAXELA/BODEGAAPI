@@ -1,5 +1,13 @@
 const { models, sequelize } = require('../db');
-const { requests: Request, request_details: Detail, supplies: Supply, stocks: Stock, movements: Movement, branches: Branch } = models;
+const {
+    requests: Request,
+    request_details: Detail,
+    supplies: Supply,
+    stocks: Stock,
+    movements: Movement,
+    branches: Branch,
+    branch_types: BranchType,
+} = models;
 const logger = require('../utils/logger');
 const ApiResponse = require('../utils/ApiResponse');
 const { baseRequestSchema, sendRequestSchema, authorizeSchema, listRequestSchema } = require('../schemas/requestSchema');
@@ -528,4 +536,64 @@ const canceledRequest = async (req, res) => {
     }
 };
 
-module.exports = { createRequestManual, createRequestFromDistrit, authorizeRequest, completeRequest, reviewRequest, readyRequest, canceledRequest, listRequests };
+const getReportRequisicion = async (req, res) => {
+    const response = new ApiResponse();
+    const { request_id } = req.params;
+
+    try {
+        const requestData = await Request.findOne({
+            where: { request_id },
+            include: [
+                {
+                    model: Branch,
+                    as: 'branch_sender',
+                    attributes: ['branch_id', 'branch_name', 'branch_type_id'],
+                    include: [
+                        {
+                            model: BranchType,
+                            as: 'branch_type',
+                            attributes: ['branch_type']
+                        }
+                    ]
+                },
+                {
+                    model: Branch,
+                    as: 'branch_receiver',
+                    attributes: ['branch_id', 'branch_name', 'branch_type_id'],
+                    include: [
+                        {
+                            model: BranchType,
+                            as: 'branch_type',
+                            attributes: ['branch_type']
+                        }
+                    ]
+                },
+                {
+                    model: Detail,
+                    as: 'request_details',
+                    include: [
+                        {
+                            model: Supply,
+                            as: 'supply',
+                            attributes: ['supply_id', 'supply_name']
+                        }
+                    ]
+                }
+            ]
+        });
+
+        if (!requestData) {
+            logger.warn('No existe la solicitud');
+            return res.status(404).json(response.errorResponse("No existe la solicitud"));
+        }
+
+        logger.info("Reporte de requisición obtenido exitosamente");
+        return res.status(200).json(response.successResponse(requestData, "Reporte obtenido exitosamente"));
+
+    } catch (error) {
+        logger.error("Error al obtener el reporte de requisición", error);
+        return res.status(500).json(response.errorResponse("Error al obtener el reporte de requisición"));
+    }
+};
+
+module.exports = { createRequestManual, createRequestFromDistrit, authorizeRequest, completeRequest, reviewRequest, readyRequest, canceledRequest, listRequests, getReportRequisicion };
